@@ -65,6 +65,10 @@ This runs the tests and puts the installer in `releases`. Raise the version and 
 - Saved text isn't protected, so don't use it for passwords.
 - SideGrip uses an undocumented macOS feature to tell your mouse from others. A macOS update could stop the button changes working.
 
+## Based on
+
+SideGrip follows how Evoluent VerticalMouse Device Controller 1.4.1 worked. That software belongs to Evoluent, so it isn't included here. Evoluent says it [no longer supplies Mac software](https://evoluent.com/support/download/).
+
 ## Versions
 
 See the [changelog](CHANGELOG.md) and the [release log](RELEASES.md).
