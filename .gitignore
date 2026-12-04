@@ -1,0 +1,7 @@
+.DS_Store
+
+# Installers go on the GitHub Releases page, not in the code
+*.pkg
+
+# Evoluent's own software. Keep it on this Mac only
+/old-version-1.4.1/

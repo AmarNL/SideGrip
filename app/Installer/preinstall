@@ -1,0 +1,8 @@
+#!/bin/bash
+# Close the old copy, so macOS doesn't keep running a replaced app.
+pkill -x SideGrip
+# SideGrip was called VerticalMouse before 3.0. Both at once would handle every click twice.
+pkill -x VerticalMouse
+rm -rf /Applications/VerticalMouse.app
+pkgutil --forget local.verticalmouse.pkg >/dev/null 2>&1
+exit 0

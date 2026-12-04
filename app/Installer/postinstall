@@ -1,0 +1,7 @@
+#!/bin/bash
+# Open the new copy for the person at the screen, not as root.
+user=$(stat -f %Su /dev/console)
+if [ "$user" != root ] && [ "$user" != loginwindow ]; then
+  launchctl asuser "$(id -u "$user")" sudo -u "$user" open /Applications/SideGrip.app
+fi
+exit 0
