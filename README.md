@@ -59,6 +59,8 @@ app/build.sh
 
 This runs the tests and puts the installer in `releases`. Raise the version and build number in `app/Info.plist` first.
 
+[HANDOVER.md](HANDOVER.md) explains how the app works, how to release a new version, and what was decided along the way.
+
 ## Good to know
 
 - Nothing you do is sent anywhere. Settings stay on your Mac.

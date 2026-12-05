@@ -2,6 +2,7 @@
 
 # Installers go on the GitHub Releases page, not in the code
 *.pkg
+/releases/
 
-# Evoluent's own software. Keep it on this Mac only
-/old-version-1.4.1/
+# Evoluent's own software. Keep it on this Mac only, never upload it
+/evoluent-originals/
