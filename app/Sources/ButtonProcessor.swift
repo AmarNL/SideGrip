@@ -14,12 +14,14 @@ struct ButtonProcessor {
         case dragLock(Bool)
         case holdScroll(Bool)
         case scrollBy(Double, Double)
+        case lockHeld                          // hide the release and keep the left button down, as a locked drag
     }
 
     /// A switch that reopens and closes faster than a finger can is worn, not double-clicked.
     static let bounceWindow = 0.03
     static let holdDelay = 0.35
     static let gestureDistance = 60.0
+    static let clickLockDelay = 1.0
 
     var config: Config
     var app: String?                           // frontmost app's bundle identifier
@@ -27,6 +29,7 @@ struct ButtonProcessor {
     private var waiting: [Int: Double] = [:]   // tap-or-hold presses, by press time
     private var travel: [Int: CGVector] = [:]  // gestures in progress
     private var lastUp: [Int: Double] = [:]
+    private var downAt: [Int: Double] = [:]
     private(set) var lastWasBounce = false
     private(set) var dragLocked = false
 
@@ -39,6 +42,7 @@ struct ButtonProcessor {
     }
 
     var secondaryHeld: Bool { active.values.contains { $0.kind == .secondary } }
+    var anyHeld: Bool { !active.isEmpty || dragLocked }
     var paused: Bool { config.has(.autoPause) && (app.map(config.pausedApps.contains) ?? false) }
     func actionName(_ number: Int) -> String { active[number]?.name ?? "Not changed" }
 
@@ -60,6 +64,7 @@ struct ButtonProcessor {
         // An action whose function is switched off leaves the button as a normal mouse button.
         if let feature = Actions.byID[mapping.action]?.feature, !config.has(feature) { return .pass }
         active[number] = mapping
+        downAt[number] = time
         if config.has(.tapHold) && mapping.hold != nil && mapping.canHold {
             waiting[number] = time
             return .waitForHold
@@ -72,7 +77,7 @@ struct ButtonProcessor {
         case .dragLock: dragLocked = true; return .dragLock(true)
         case .gesture: travel[number] = .zero; return .swallow
         case .holdScroll: return .holdScroll(true)
-        case .doubleClick, .key, .media, .macro, .open, .shortcut, .text: return .run(mapping)
+        case .doubleClick, .key, .media, .macro, .open, .shortcut, .text, .pointerSpeed: return .run(mapping)
         }
     }
 
@@ -110,6 +115,13 @@ struct ButtonProcessor {
         travel[number] = nil
         let outcome = held(number)
         let mapping = active.removeValue(forKey: number)
+        let pressed = downAt.removeValue(forKey: number)
+        // Click lock: a left click held long enough stays held until the next press.
+        if config.has(.clickLock), let mapping, case .click(.left, let flags) = mapping.kind, flags.isEmpty,
+           let pressed, time - pressed >= Self.clickLockDelay {
+            dragLocked = true
+            return .lockHeld
+        }
         if waiting.removeValue(forKey: number) != nil, let mapping {
             return mapping.kind == .disabled ? .swallow : .run(mapping)   // it was a tap
         }

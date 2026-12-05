@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1 (build 5), 2026-12-05
+
+- Works with the VerticalMouse 5 (product IDs 405 and 406)
+- New functions, each off until you turn it on: click lock, auto click and smart scrolling
+- New actions: Quit App, Fill Screen (macOS 15 or later), Forward Delete, F1 to F12, and Change Pointer Speed (slow, normal, fast)
+- Reads settings from SideGrip-X 3.1 for Windows and Linux. Its Run action becomes Spotlight.
+
 ## 3.0.1 (build 4), 2026-12-04
 
 - New drawing of the mouse on the Buttons page

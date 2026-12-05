@@ -51,6 +51,7 @@ final class Model: ObservableObject {
         tap = EventTap(config: start)
         tap.onPress = { [weak self] in self?.record($0) }
         tap.onSlow = { [weak self] on in guard let self else { return }; self.device.setSlow(on, self.config) }
+        tap.onNextSpeed = { [weak self] in self?.config.pointerLevel = Config.nextSpeed(self?.config.pointerLevel ?? 5) }
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
 

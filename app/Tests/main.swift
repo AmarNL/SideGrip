@@ -114,6 +114,36 @@ check("scroll goes sideways", s.getIntegerValueField(.scrollWheelEventDeltaAxis1
 check("action ids are unique and defaults exist", Set(Actions.all.map(\.id)).count == Actions.all.count
       && (Config.defaults.buttons.primary + Config.defaults.buttons.secondary).allSatisfy { Actions.byID[$0.action] != nil })
 
+// New in SideGrip 3.1
+p = ButtonProcessor(config: .defaults)
+check("click lock off: a long press is a normal click", p.down(0, time: 10) == .pass && p.up(0, time: 12) == .pass)
+p.config.features = [.clickLock]
+check("click lock: a short press is a normal click", p.down(0, time: 20) == .pass && p.up(0, time: 20.5) == .pass)
+check("click lock: a long press keeps the button held", p.down(0, time: 30) == .pass && p.up(0, time: 31.2) == .lockHeld && p.dragLocked)
+check("click lock: the next click lets go", p.down(0, time: 40) == .dragLock(false) && p.up(0, time: 40.1) == .swallow && !p.dragLocked)
+check("click lock: the right button is never locked", p.down(1, time: 50) == .pass && p.up(1, time: 52) == .pass)
+var a = AutoClicker()
+a.moved(dx: 2, dy: 0, at: 0)
+check("auto click: small movements don't count", a.check(at: 5, delay: 1) == nil)
+a.moved(dx: 10, dy: 0, at: 1)
+check("auto click: waits until the pointer is still", a.check(at: 1.5, delay: 1) == 0.5)
+check("auto click: clicks once", a.check(at: 2, delay: 1) == 0 && a.check(at: 3, delay: 1) == nil)
+a.moved(dx: 10, dy: 0, at: 4); a.reset()
+check("auto click: a real click cancels it", a.check(at: 6, delay: 1) == nil)
+check("smart scroll", SmartScroll.factor(0.2) == 1 && abs(SmartScroll.factor(0.05) - 2) < 0.001 && SmartScroll.factor(0.001) == 4)
+s = wheel(3); EventTap.scale(s, by: 2)
+check("smart scroll moves further", s.getIntegerValueField(.scrollWheelEventDeltaAxis1) == 6
+      && s.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1) == before * 2)
+check("change pointer speed steps", [2, 5, 8, 9, 6].map(Config.nextSpeed) == [5, 8, 2, 2, 8])
+p = with([], Mapping(action: 165))
+check("change pointer speed runs once", p.down(4) == .run(Mapping(action: 165)) && p.up(4) == .swallow)
+check("new actions exist", [146, 147, 152, 163, 164, 165].allSatisfy { Actions.byID[$0] != nil } && Actions.byID[148] == nil)
+let fromX = #"{"buttons":{"primary":[{"macro":[],"action":148},{"macro":[],"action":9},{"macro":[],"action":2},{"macro":[],"action":12,"hold":148},{"macro":[],"action":4},{"macro":[],"action":25}],"secondary":[{"macro":[],"action":1},{"macro":[],"action":9},{"macro":[],"action":2},{"macro":[],"action":12}]},"features":["autoClick","somethingNew"],"autoClickDelay":2,"pointerLevel":5,"scrollLevel":5}"#
+let x = Config.load(Data(fromX.utf8))
+check("settings from SideGrip-X: Run is Spotlight", x?.buttons.primary[0].action == 142 && x?.buttons.primary[3].hold == 142)
+check("settings from SideGrip-X: the auto click wait is kept", x?.autoClickDelay == 2 && x?.features == [.autoClick])
+check("the auto click wait is checked", Config.load(Data(fromX.replacingOccurrences(of: ":2,", with: ":60,").utf8)) == nil)
+
 // Settings
 check("settings survive saving", Config.load(try JSONEncoder().encode(c)) == c)
 let v20 = #"{"secondary":[{"macro":[],"action":1},{"macro":[],"action":9},{"macro":[],"action":2},{"macro":[],"action":12}],"reverseScroll":true,"primary":[{"macro":[],"action":1},{"macro":[],"action":6},{"macro":[],"action":2},{"macro":[],"action":12},{"macro":[],"action":4},{"macro":[],"action":25}],"pointerLevel":9,"scrollLevel":5}"#

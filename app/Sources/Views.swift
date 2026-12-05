@@ -213,6 +213,9 @@ extension Feature {
         case .ignoreBounces: return "Ignore accidental repeat clicks"
         case .autoPause: return "Pause in chosen apps"
         case .dock: return "Show in the Dock"
+        case .smartScroll: return "Smart scrolling"
+        case .autoClick: return "Auto click"
+        case .clickLock: return "Click lock"
         }
     }
 
@@ -231,6 +234,9 @@ extension Feature {
         case .ignoreBounces: return "For when single clicks sometimes count as double clicks."
         case .autoPause: return "The mouse works normally there, for example in games."
         case .dock: return "As well as in the menu bar."
+        case .smartScroll: return "The wheel moves further when you roll it quickly."
+        case .autoClick: return "Clicks for you when the pointer stops moving."
+        case .clickLock: return "Hold the left button for a second to keep it held, then click again to let go. For dragging without holding."
         }
     }
 }
@@ -255,8 +261,18 @@ struct FunctionsTab: View {
             } header: { Text("Buttons") } footer: {
                 Text("After turning one on, choose it for a button on the Buttons page.").foregroundStyle(.secondary)
             }
+            Section("Clicking") {
+                toggle(.clickLock)
+                toggle(.autoClick)
+                if model.config.has(.autoClick) {
+                    Picker("Wait before clicking", selection: $model.config.autoClickDelay) {
+                        ForEach(Config.autoClickDelays, id: \.self) { Text($0 == 1 ? "1 second" : "\($0.formatted()) seconds").tag($0) }
+                    }
+                }
+            }
             Section("Wheel") {
                 toggle(.smoothScroll)
+                toggle(.smartScroll)
                 toggle(.reverseScroll)
                 Picker("While holding the Secondary Functions button", selection: $model.config.heldWheel) {
                     ForEach(WheelMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }

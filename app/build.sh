@@ -13,7 +13,7 @@ mkdir -p "$(dirname "$OUT")"
 BUILD="$(mktemp -d)"   # temporary, so no leftovers stay in the project
 trap 'rm -rf "$BUILD"' EXIT
 mkdir -p "$BUILD/root/Applications"
-CORE="Sources/Actions.swift Sources/ButtonProcessor.swift Sources/MouseDevice.swift Sources/SmoothScroller.swift Sources/EventTap.swift"
+CORE="Sources/Actions.swift Sources/ButtonProcessor.swift Sources/MouseDevice.swift Sources/SmoothScroller.swift Sources/AutoClicker.swift Sources/EventTap.swift"
 
 swiftc $CORE Tests/main.swift -o "$BUILD/tests"
 "$BUILD/tests"

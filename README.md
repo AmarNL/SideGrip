@@ -16,7 +16,7 @@ The mouse was always good. Now its app is too.
 
 ## What it does
 
-- Set each of the six buttons to a click, a shortcut, a media key, an app and more
+- Set each of the six buttons to a click, a shortcut, a media key, F1 to F12, an app and more
 - Hold one button to give four others a second action
 - Set pointer and wheel speed for this mouse only
 - See every button press on the Diagnostics page, and copy a report
@@ -26,16 +26,17 @@ These functions are off until you turn them on:
 ![The Functions page](docs/functions.png)
 
 - Tap or hold, drag lock, gestures, hold to scroll and slow pointer
+- Click lock (hold the left button for a second to keep it held) and auto click (clicks when the pointer stops)
 - Run Apple Shortcuts and type saved text
 - Different buttons for each app
-- Smooth, reversed or sideways scrolling, or use the wheel for volume or zoom
+- Smooth, smart (further when rolled quickly), reversed or sideways scrolling, or use the wheel for volume or zoom
 - Ignore accidental repeat clicks
 - Pause in chosen apps
 
 ## What you need
 
 - A Mac with Apple Silicon and macOS 14 or later (tested on macOS 27.2.1)
-- An Evoluent VerticalMouse with six buttons (USB product ID 401, 402 or 407; tested with 407). The five-button VerticalMouse C isn't supported.
+- An Evoluent VerticalMouse with six buttons (USB product ID 401, 402, 405, 406 or 407: VerticalMouse 4, VerticalMouse 5 and VerticalMouse D; tested with 407). The five-button VerticalMouse C isn't supported.
 
 ## Install
 

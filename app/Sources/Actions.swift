@@ -17,6 +17,7 @@ enum ActionKind: Equatable {
     case holdScroll
     case shortcut
     case text
+    case pointerSpeed
 }
 
 struct ActionDef: Identifiable {
@@ -40,7 +41,7 @@ struct ActionDef: Identifiable {
     /// Finishes at once and needs nothing else chosen, so it can be a hold or gesture action.
     var isSimple: Bool {
         switch kind {
-        case .key, .media, .doubleClick: return true
+        case .key, .media, .doubleClick, .pointerSpeed: return true
         default: return false
         }
     }
@@ -51,6 +52,7 @@ enum Feature: String, Codable, CaseIterable {
     case tapHold, dragLock, gestures, holdScroll, slowPointer, shortcuts, savedText, appButtons
     case smoothScroll, reverseScroll
     case ignoreBounces, autoPause, dock
+    case smartScroll, autoClick, clickLock
 }
 
 /// What a button can do. Ids below 100, with their key codes and modifiers, come from the
@@ -64,6 +66,7 @@ enum Actions {
     static let macroID = 14
     static let secondaryID = 25
     static let openID = 100
+    private static let fn = CGEventFlags.maskSecondaryFn
 
     static let groups: [(name: String, actions: [ActionDef])] = [
         ("Mouse", [
@@ -78,6 +81,7 @@ enum Actions {
             .init(id: 102, name: "Drag Lock", kind: .dragLock),
             .init(id: 103, name: "Gestures", kind: .gesture),
             .init(id: 104, name: "Hold to Scroll", kind: .holdScroll),
+            .init(id: 165, name: "Change Pointer Speed", kind: .pointerSpeed),
             .init(id: 25, name: "Secondary Functions", kind: .secondary),
             .init(id: 0, name: "Disabled", kind: .disabled),
         ]),
@@ -128,7 +132,9 @@ enum Actions {
             .init(id: 140, name: "Next Window", kind: .key(50, cmd)),
             .init(id: 141, name: "Full Screen", kind: .key(3, [.maskCommand, .maskControl])),
             .init(id: 5, name: "Close", kind: .key(13, cmd)),
+            .init(id: 146, name: "Quit App", kind: .key(12, cmd)),
             .init(id: 18, name: "Minimize", kind: .key(46, cmd)),
+            .init(id: 147, name: "Fill Screen", kind: .key(3, [.maskSecondaryFn, .maskControl])),
             .init(id: 142, name: "Spotlight", kind: .key(49, cmd)),
             .init(id: 143, name: "Lock Screen", kind: .key(12, [.maskCommand, .maskControl])),
             .init(id: 144, name: "Emoji Picker", kind: .key(49, [.maskCommand, .maskControl])),
@@ -142,6 +148,7 @@ enum Actions {
             .init(id: 23, name: "Return", kind: .key(36, [])),
             .init(id: 10, name: "Escape", kind: .key(53, [])),
             .init(id: 8, name: "Delete", kind: .key(51, [])),
+            .init(id: 164, name: "Forward Delete", kind: .key(117, fn)),
             .init(id: 29, name: "Spacebar", kind: .key(49, [])),
             .init(id: 30, name: "Tab", kind: .key(48, [])),
             .init(id: 20, name: "Page Up", kind: .key(116, .maskSecondaryFn)),
@@ -153,9 +160,14 @@ enum Actions {
             .init(id: 40, name: "Option Key", kind: .modifier(.maskAlternate)),
             .init(id: 41, name: "Command Key", kind: .modifier(.maskCommand)),
         ]),
+        ("Function Keys", zip(152...163, [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]).enumerated().map { i, k in
+            ActionDef(id: k.0, name: "F\(i + 1)", kind: .key(CGKeyCode(k.1), fn))
+        }),
     ]
     static let all = groups.flatMap(\.actions)
     static let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    /// Actions from SideGrip-X that a Mac does with another action: Run (Windows and Linux) is Spotlight.
+    static let sameAs = [148: 142]
 }
 
 struct KeyStroke: Codable, Equatable {
@@ -176,7 +188,7 @@ struct Mapping: Codable, Equatable {
     /// Clicks can't have a hold action, because holding a click is how you drag.
     var canHold: Bool {
         switch kind {
-        case .key, .media, .macro, .open, .doubleClick, .shortcut, .text, .disabled: return true
+        case .key, .media, .macro, .open, .doubleClick, .shortcut, .text, .disabled, .pointerSpeed: return true
         default: return false
         }
     }
@@ -201,6 +213,7 @@ struct Config: Codable, Equatable {
     var features: Set<Feature> = []
     var gestures = [34, 35, 31, 32]     // actions for left, right, up, down
     var pausedApps: [String] = []
+    var autoClickDelay = 1.0           // seconds the pointer must stay still
 
     func has(_ feature: Feature) -> Bool { features.contains(feature) }
 
@@ -211,6 +224,15 @@ struct Config: Codable, Equatable {
         levels.indices.min { abs(levels[$0] - value) < abs(levels[$1] - value) }!
     }
 
+    /// The steps Change Pointer Speed goes through: slow, normal and fast.
+    static let speedSteps = [2, 5, 8]
+
+    /// The next step up, or the first after the fastest. A speed between steps goes to the next one up.
+    static func nextSpeed(_ level: Int) -> Int { speedSteps.first { $0 > level } ?? speedSteps[0] }
+
+    /// The choices for how long the pointer stays still before Auto Click clicks.
+    static let autoClickDelays = [0.5, 1, 1.5, 2, 3]
+
     static let defaults = Config(
         buttons: Buttons(primary: [1, 9, 2, 12, 4, 25].map { Mapping(action: $0) },
                          secondary: [1, 9, 2, 12].map { Mapping(action: $0) }),
@@ -220,6 +242,7 @@ struct Config: Codable, Equatable {
     var isValid: Bool {
         ([buttons] + apps.values).allSatisfy { $0.primary.count == 6 && $0.secondary.count == 4 }
             && gestures.count == 4 && Self.levels.indices.contains(pointerLevel) && Self.levels.indices.contains(scrollLevel)
+            && (0.3...5).contains(autoClickDelay)
     }
 
     static func load(_ data: Data) -> Config? {
@@ -247,6 +270,7 @@ extension Config {
         heldWheel = try c.decodeIfPresent(WheelMode.self, forKey: .heldWheel) ?? .normal
         gestures = try c.decodeIfPresent([Int].self, forKey: .gestures) ?? [34, 35, 31, 32]
         pausedApps = try c.decodeIfPresent([String].self, forKey: .pausedApps) ?? []
+        autoClickDelay = try c.decodeIfPresent(Double.self, forKey: .autoClickDelay) ?? 1
         if let names = try c.decodeIfPresent([String].self, forKey: .features) {
             features = Set(names.compactMap(Feature.init))
         } else {
@@ -257,5 +281,14 @@ extension Config {
             let used = ([buttons] + apps.values).flatMap { $0.primary + $0.secondary }
             features.formUnion(used.compactMap { Actions.byID[$0.action]?.feature })
         }
+        // Settings from SideGrip-X can hold actions a Mac does with another action.
+        func mac(_ id: Int) -> Int { Actions.sameAs[id] ?? id }
+        func mac(_ b: Buttons) -> Buttons {
+            func m(_ x: Mapping) -> Mapping { var x = x; x.action = mac(x.action); x.hold = x.hold.map(mac); return x }
+            return Buttons(primary: b.primary.map(m), secondary: b.secondary.map(m))
+        }
+        buttons = mac(buttons)
+        apps = apps.mapValues(mac)
+        gestures = gestures.map(mac)
     }
 }

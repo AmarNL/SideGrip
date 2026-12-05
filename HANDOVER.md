@@ -39,10 +39,11 @@ SideGrip is a menu bar app in Swift and SwiftUI. It needs no driver: macOS alrea
 | `EventTap.swift` | Catches mouse events on its own thread, and posts clicks, keys, scrolling and media keys |
 | `MouseDevice.swift` | Finds the Evoluent mouse, sets its speed, and tells its clicks apart from other mice |
 | `SmoothScroller.swift` | Spreads one wheel click over several small movements |
+| `AutoClicker.swift` | When auto click should click, and how much further a quick wheel click scrolls (smart scrolling) |
 
 **Telling this mouse apart from others.** macOS doesn't officially say which device an event came from. SideGrip looks up two undocumented functions while running, `CGEventCopyIOHIDEvent` and `IOHIDEventGetSenderID`, and checks the sender's vendor and product ID. If a macOS update removes them, SideGrip changes nothing instead of changing every mouse. That's the biggest risk for the future.
 
-**The mouse.** Vendor ID `0x1a7c`, product IDs `0x191`, `0x192` and `0x197` (401, 402 and 407). Amar's mouse is 407. The five-button VerticalMouse C isn't supported. The mouse doesn't accept commands from the Mac, so DPI, lights and battery level aren't possible.
+**The mouse.** Vendor ID `0x1a7c`, product IDs `0x191`, `0x192`, `0x195`, `0x196` and `0x197` (401, 402, 405, 406 and 407; 405 and 406 are the VerticalMouse 5, right and left hand). Amar's mouse is 407. The five-button VerticalMouse C isn't supported. The mouse doesn't accept commands from the Mac, so DPI, lights and battery level aren't possible.
 
 **Button numbers.** macOS numbers the buttons differently from Evoluent's diagrams:
 
@@ -55,7 +56,7 @@ Holding button 6 gives buttons 1 to 4 a second action.
 
 **Speed.** Pointer and wheel speed are set on this mouse only, with `HIDMouseAcceleration` and `HIDMouseScrollAcceleration`. The ten speed steps are the old driver's. The original speeds come back when SideGrip quits.
 
-**Settings.** Saved as JSON under the key `config` in the app's preferences (`local.sidegrip`). Settings from VerticalMouse 2.0 and 2.1 (`local.verticalmouse`) are moved over once. Action IDs are saved in people's settings, so **never reuse or renumber one**. IDs below 100 come from the old driver; new ones start at 100.
+**Settings.** Saved as JSON under the key `config` in the app's preferences (`local.sidegrip`). Settings from VerticalMouse 2.0 and 2.1 (`local.verticalmouse`) are moved over once. Action IDs are saved in people's settings, so **never reuse or renumber one**. IDs below 100 come from the old driver; new ones start at 100. SideGrip-X for Windows and Linux uses the same IDs. Its Run action (148) has no Mac match, so loading settings turns it into Spotlight (142, see `Actions.sameAs`).
 
 **Optional functions.** Every function on the Functions page starts off, and has its own switch. Amar chose this.
 

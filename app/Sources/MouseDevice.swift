@@ -7,7 +7,7 @@ import IOKit.hidsystem
 /// Finds Evoluent mice and sets their speed. Other pointing devices are never touched.
 final class MouseDevice {
     static let vendorID = 0x1a7c
-    static let productIDs: Set<Int> = [0x191, 0x192, 0x197]   // six-button models
+    static let productIDs: Set<Int> = [0x191, 0x192, 0x195, 0x196, 0x197]   // six-button models: VerticalMouse 4, 5 and D
 
     private let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
     private var originals: [UInt64: (pointer: Int?, scroll: Int?)] = [:]

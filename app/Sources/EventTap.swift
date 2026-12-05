@@ -14,6 +14,11 @@ final class EventTap {
     private var moveTap: CFMachPort?
     private let source = CGEventSource(stateID: .hidSystemState)
     private lazy var smooth = SmoothScroller { [weak self] y, x in self?.scrollPixels(y: y, x: x) }
+    private var on = true
+    private var autoClick = AutoClicker()
+    private var autoClickWaiting = false
+    private var lastWheel = -Double.infinity
+    private var lastWheelDirection: Int64 = 0
 
     struct Press {
         var number: Int      // macOS button number
@@ -23,6 +28,8 @@ final class EventTap {
     /// Both are called on the main thread.
     var onPress: ((Press) -> Void)?
     var onSlow: ((Bool) -> Void)?
+    /// Change Pointer Speed was pressed.
+    var onNextSpeed: (() -> Void)?
 
     init(config: Config) {
         processor = ButtonProcessor(config: config)
@@ -36,6 +43,7 @@ final class EventTap {
 
     func update(_ config: Config) {
         lock.withLock { processor.config = config }
+        updateMoveTap()
     }
 
     func setFrontmost(_ app: String?) { lock.withLock { processor.app = app } }
@@ -50,9 +58,9 @@ final class EventTap {
         keyTap = makeTap([.keyDown, .keyUp])
         if let keyTap { CGEvent.tapEnable(tap: keyTap, enable: false) }
 
-        // Only switched on while a drag is locked.
+        // Only switched on while a drag is locked, or for Auto Click.
         moveTap = makeTap([.mouseMoved])
-        if let moveTap { CGEvent.tapEnable(tap: moveTap, enable: false) }
+        updateMoveTap()
 
         let taps = [tap, keyTap, moveTap].compactMap { $0 }
         let thread = Thread {
@@ -69,7 +77,9 @@ final class EventTap {
 
     func setEnabled(_ on: Bool) {
         guard let mouseTap else { return }
+        lock.withLock { self.on = on }
         CGEvent.tapEnable(tap: mouseTap, enable: on)
+        updateMoveTap()
         if !on {
             let (held, locked) = lock.withLock { () -> (CGEventFlags, Bool) in
                 let locked = processor.dragLocked
@@ -101,6 +111,7 @@ final class EventTap {
         case .tapDisabledByUserInput:
             return pass
         case .mouseMoved:
+            if event.getIntegerValueField(.eventSourceUserData) != Self.marker, sender.isEvoluent(event) { autoClickMoved(event) }
             return Unmanaged.passUnretained(moved(event))
         case .keyDown, .keyUp:
             event.flags.formUnion(lock.withLock { heldFlags })
@@ -126,6 +137,7 @@ final class EventTap {
         let (outcome, press) = lock.withLock { () -> (ButtonProcessor.Outcome, Press?) in
             switch phase {
             case .down:
+                autoClick.reset()
                 let outcome = processor.down(number, time: time)
                 return (outcome, Press(number: number, action: processor.actionName(number), bounce: processor.lastWasBounce))
             case .drag: return (processor.drag(number, dx: event.getDoubleValueField(.mouseEventDeltaX),
@@ -163,6 +175,9 @@ final class EventTap {
         case .dragLock(let on):
             setDragLock(on)
             return nil
+        case .lockHeld:
+            updateMoveTap()   // the left button stays down until the next press
+            return nil
         case .holdScroll(let on):
             CGAssociateMouseAndMouseCursorPosition(on ? 0 : 1)   // keeps the pointer still while scrolling
             return nil
@@ -189,8 +204,55 @@ final class EventTap {
         return event
     }
 
+    /// Mouse moves are only looked at while a drag is locked, or for Auto Click.
+    private func updateMoveTap() {
+        guard let moveTap else { return }
+        let want = lock.withLock { on && (processor.dragLocked || processor.config.has(.autoClick)) }
+        CGEvent.tapEnable(tap: moveTap, enable: want)
+    }
+
+    /// Auto Click only clicks a pointer moved by this mouse, with no buttons held. Call with the lock held.
+    private var autoClickAllowed: Bool { on && processor.config.has(.autoClick) && !processor.paused && !processor.anyHeld }
+
+    private func autoClickMoved(_ event: CGEvent) {
+        let time = ProcessInfo.processInfo.systemUptime
+        let delay = lock.withLock { () -> Double? in
+            guard autoClickAllowed else { return nil }
+            autoClick.moved(dx: event.getDoubleValueField(.mouseEventDeltaX), dy: event.getDoubleValueField(.mouseEventDeltaY), at: time)
+            if autoClickWaiting { return nil }
+            autoClickWaiting = true
+            return processor.config.autoClickDelay
+        }
+        if let delay { checkAutoClick(after: delay) }
+    }
+
+    private func checkAutoClick(after delay: Double) {
+        DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + delay) { [self] in
+            let next = lock.withLock { () -> Double? in
+                var next: Double?
+                if autoClickAllowed {
+                    next = autoClick.check(at: ProcessInfo.processInfo.systemUptime, delay: processor.config.autoClickDelay)
+                } else {
+                    autoClick.reset()
+                }
+                autoClickWaiting = (next ?? 0) > 0
+                return next
+            }
+            if next == 0 {
+                let point = CGEvent(source: nil)?.location ?? .zero
+                for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                    let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+                    e?.setIntegerValueField(.mouseEventClickState, value: 1)
+                    post(e)
+                }
+            } else if let next {
+                checkAutoClick(after: next)
+            }
+        }
+    }
+
     private func setDragLock(_ on: Bool) {
-        if let moveTap { CGEvent.tapEnable(tap: moveTap, enable: on) }
+        updateMoveTap()
         let e = CGEvent(mouseEventSource: source, mouseType: on ? .leftMouseDown : .leftMouseUp,
                         mouseCursorPosition: CGEvent(source: nil)?.location ?? .zero, mouseButton: .left)
         e?.setIntegerValueField(.mouseEventClickState, value: 1)
@@ -217,6 +279,16 @@ final class EventTap {
             }
         }
         if config.has(.reverseScroll) { Self.reverse(event) }
+        if config.has(.smartScroll) && event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 {
+            let direction = event.getIntegerValueField(.scrollWheelEventDeltaAxis1).signum() * 2
+                + event.getIntegerValueField(.scrollWheelEventDeltaAxis2).signum()
+            let time = ProcessInfo.processInfo.systemUptime
+            let factor = lock.withLock { () -> Double in
+                defer { lastWheel = time; lastWheelDirection = direction }
+                return direction == lastWheelDirection ? SmartScroll.factor(time - lastWheel) : 1
+            }
+            if factor > 1 { Self.scale(event, by: factor) }
+        }
         if config.has(.smoothScroll) && event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 {
             // Three times the point distance is about what apps scroll for one wheel click.
             smooth.add(y: event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1) * 3,
@@ -236,6 +308,21 @@ final class EventTap {
         event.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: lines)
         event.setIntegerValueField(.scrollWheelEventPointDeltaAxis2, value: points)
         event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: fixed)
+    }
+
+    /// Scrolls further for one wheel click, on both axes.
+    static func scale(_ event: CGEvent, by factor: Double) {
+        let axes: [(CGEventField, CGEventField, CGEventField)] = [
+            (.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis1),
+            (.scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2),
+        ]
+        for (line, point, fixed) in axes {
+            let l = event.getIntegerValueField(line), p = event.getIntegerValueField(point), f = event.getDoubleValueField(fixed)
+            // Setting the line delta resets the other two, so it goes first.
+            event.setIntegerValueField(line, value: Int64((Double(l) * factor).rounded()))
+            event.setIntegerValueField(point, value: Int64((Double(p) * factor).rounded()))
+            event.setDoubleValueField(fixed, value: f * factor)
+        }
     }
 
     static func reverse(_ event: CGEvent) {
@@ -274,6 +361,8 @@ final class EventTap {
             try? p.run()
         case .text:
             for event in Self.typing(mapping.text ?? "", source) { post(event) }
+        case .pointerSpeed:
+            DispatchQueue.main.async { self.onNextSpeed?() }
         default: break
         }
     }
