@@ -1,5 +1,7 @@
 # SideGrip
 
+> **Guide & Preview:** [amarnl.github.io/guides/sidegrip.html](https://amarnl.github.io/guides/sidegrip.html) · **Hub:** [amarnl.github.io](https://amarnl.github.io/)
+
 A Mac app that lets you choose what the buttons on an Evoluent VerticalMouse do.
 
 ![The Buttons page](docs/buttons.png)
